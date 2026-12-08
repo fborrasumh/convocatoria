@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0F2237">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; media-src blob: data:; connect-src https://api.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com; worker-src blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; media-src blob: data:; connect-src https://cdn.jsdelivr.net https://api.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com; worker-src blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
 <meta name="author" content="Fernando Borrás Rocher">
 <meta name="description" content="Analiza los exámenes anteriores de tu asignatura, descubre qué temas pesan más con validación ciega y organiza un plan de estudio que no deja ningún tema a cero, con simulacro interactivo. En español, inglés y portugués.">
 <title>ConvocatorIA · Planifica tu examen con datos</title><link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1052,7 +1052,7 @@ table{border-collapse:collapse;width:100%;font-size:13.8px}th{background:var(--p
   <header class="sh" style="--c:#6B4FD8"><div class="sh-ico"><svg class="i"><use href="#i-upload"/></svg></div>
     <div><p class="sh-step" data-i18n="e.paso">Paso 2 de 5</p><h2 data-i18n="e.h">Exámenes de otros años</h2><p class="sh-lede" data-i18n="e.lede">Parciales, finales o convocatorias. Con 3 o más se puede comprobar cuánto acierta el análisis; con menos, solo describe.</p></div></header>
   <div class="card">
-    <label class="drop" id="drop"><svg class="i"><use href="#i-upload"/></svg><b data-i18n="e.drop.b">Arrastra aquí los exámenes o elígelos</b><span data-i18n="e.drop.s">PDF, Word (.docx, .doc), RTF o texto · varios a la vez · se leen en tu navegador</span><input type="file" id="fileIn" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.md" hidden></label>
+    <label class="drop" id="drop"><svg class="i"><use href="#i-upload"/></svg><b data-i18n="e.drop.b">Arrastra aquí los exámenes o elígelos</b><span data-i18n="e.drop.s">PDF (también escaneados), Word (.docx, .doc), RTF o texto · varios a la vez · se leen en tu navegador</span><input type="file" id="fileIn" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.md" hidden></label>
     <p class="help" style="margin-top:10px"><span data-i18n="e.help">La etiqueta sale del nombre del fichero: <code>Bioestadistica_2024_junio.pdf</code> → <code>2024_junio</code>.</span> <a href="#" id="lnkEjEx" data-i18n="e.ej">¿Sin exámenes a mano? Carga cuatro exámenes de ejemplo.</a></p>
     <div class="ing hidden" id="ingLog"></div>
     <div id="convList" style="margin-top:14px"></div>
@@ -1137,6 +1137,7 @@ const LIB = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   pdfw: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',   // OCR de PDF escaneados (núcleo e idiomas también de jsDelivr)
   docx: 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'   // obsoleto: usa wordDeMarkdown / wordDeXml (sin red)
 };
 const LIB_ESPEJO = {
@@ -1145,7 +1146,7 @@ const LIB_ESPEJO = {
   [LIB.pdf]: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
   [LIB.pdfw]: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
 };
-const LIB_GLOBAL = {[LIB.mammoth]: 'mammoth', [LIB.jszip]: 'JSZip', [LIB.pdf]: 'pdfjsLib', [LIB.docx]: 'docx'};
+const LIB_GLOBAL = {[LIB.mammoth]: 'mammoth', [LIB.jszip]: 'JSZip', [LIB.pdf]: 'pdfjsLib', [LIB.tess]: 'Tesseract', [LIB.docx]: 'docx'};
 const _libNombre = u => (u.match(/\/(?:libs|npm)\/([^/@]+)/) || [, 'externa'])[1];
 const _cargaScript = u => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; const tm = setTimeout(() => { s.remove(); ko(); }, 20000); s.onload = () => { clearTimeout(tm); ok(); }; s.onerror = () => { clearTimeout(tm); s.remove(); ko(); }; document.head.appendChild(s); });
 const _libCargadas = {};
@@ -1929,7 +1930,7 @@ const TR = {
   'e.h': ['Past exams', 'Exames de outros anos'],
   'e.lede': ['Midterms, finals or exam sittings. With 3 or more, the accuracy of the analysis can be checked; with fewer, it only describes.', 'Frequências, exames finais ou épocas. Com 3 ou mais é possível verificar quanto acerta a análise; com menos, só descreve.'],
   'e.drop.b': ['Drag the exams here or choose them', 'Arraste para aqui os exames ou escolha-os'],
-  'e.drop.s': ['PDF, Word (.docx, .doc), RTF or text · several at once · read in your browser', 'PDF, Word (.docx, .doc), RTF ou texto · vários de uma vez · lidos no seu navegador'],
+  'e.drop.s': ['PDF (scanned too), Word (.docx, .doc), RTF or text · several at once · read in your browser', 'PDF (também digitalizados), Word (.docx, .doc), RTF ou texto · vários de uma vez · lidos no seu navegador'],
   'e.help': ['The label comes from the file name: <code>Biostatistics_2024_june.pdf</code> → <code>2024_june</code>.', 'A etiqueta sai do nome do ficheiro: <code>Bioestatistica_2024_junho.pdf</code> → <code>2024_junho</code>.'],
   'e.ej': ['No exams at hand? Load four example exams.', 'Sem exames à mão? Carregue quatro exames de exemplo.'],
   'e.add': ['Add a blank one and paste', 'Adicionar em branco e colar'],
@@ -2048,7 +2049,9 @@ const TR = {
   'Guardado': ['Saved', 'Guardado'], 'Borrar': ['Delete', 'Apagar'], 'Nada guardado todavía.': ['Nothing saved yet.', 'Nada guardado ainda.'], 'Análisis abierto': ['Analysis opened', 'Análise aberta'], '¿Borrar este análisis?': ['Delete this analysis?', 'Apagar esta análise?'],
   'Análisis importado': ['Analysis imported', 'Análise importada'], 'Ese fichero no es un análisis de ConvocatorIA': ['That file is not a ConvocatorIA analysis', 'Esse ficheiro não é uma análise do ConvocatorIA'],
   'La IA no devolvió preguntas.': ['The AI returned no questions.', 'A IA não devolveu perguntas.'],
-  'PDF sin capa de texto (escaneado): pásalo antes por un OCR': ['PDF without a text layer (scanned): run it through OCR first', 'PDF sem camada de texto (digitalizado): passe-o antes por um OCR'],
+  'El OCR no ha podido leer este PDF: prueba con un escaneo más nítido': ['OCR could not read this PDF: try a sharper scan', 'O OCR não conseguiu ler este PDF: experimente uma digitalização mais nítida'],
+  'preparando OCR…': ['preparing OCR…', 'a preparar o OCR…'], 'OCR página {0} de {1}…': ['OCR page {0} of {1}…', 'OCR página {0} de {1}…'],
+  'Texto leído con OCR de un PDF escaneado: repásalo y corrige los errores antes de analizar.': ['Text read with OCR from a scanned PDF: check it and fix any errors before analysing.', 'Texto lido com OCR de um PDF digitalizado: reveja-o e corrija os erros antes de analisar.'],
   '.doc ilegible: ábrelo en Word y guárdalo como .docx o PDF': ['unreadable .doc: open it in Word and save it as .docx or PDF', '.doc ilegível: abra-o no Word e guarde-o como .docx ou PDF'],
   'demasiado grande (máx. {0} MB)': ['too large (max. {0} MB)', 'demasiado grande (máx. {0} MB)'], 'formato no admitido (usa PDF, .docx o texto)': ['unsupported format (use PDF, .docx or text)', 'formato não suportado (use PDF, .docx ou texto)'],
   'en cola': ['queued', 'em fila'], 'leyendo…': ['reading…', 'a ler…'], 'el fichero no contiene texto': ['the file contains no text', 'o ficheiro não contém texto'], 'revisar': ['check', 'rever'], 'alta': ['added', 'adicionado'],
@@ -2755,7 +2758,7 @@ Devuelve este JSON exacto:
 
 /* ══════════ LECTURA DE FICHEROS: PDF, Word, RTF, texto (en el navegador) ══════════ */
 const MAX_MB = 30;
-async function leerPDF(file) {
+async function leerPDF(file, onProg) {
   await cargaLib([LIB.pdf]);
   pdfjsLib.GlobalWorkerOptions.workerSrc = _libCargadas[LIB.pdf] && _libCargadas[LIB.pdf] !== LIB.pdf ? LIB_ESPEJO[LIB.pdfw] : LIB.pdfw;
   const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
@@ -2766,9 +2769,29 @@ async function leerPDF(file) {
     tc.items.forEach(it => { const y = Math.round(it.transform[5]); if (!lin.has(y)) lin.set(y, []); lin.get(y).push(it); });
     pags.push([...lin.keys()].sort((a, b) => b - a).map(y => lin.get(y).sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'));
   }
+  /* páginas sin capa de texto (escaneadas o fotografiadas): OCR con Tesseract en el navegador, nada sale hacia la IA */
+  const sinTexto = pags.map((tx, i) => tx.replace(/\s/g, '').length < 40 ? i : -1).filter(i => i >= 0);
+  let ocr = false;
+  if (sinTexto.length) {
+    await cargaLib([LIB.tess]);
+    onProg?.(t('preparando OCR…'));
+    const w = await Tesseract.createWorker(LANG === 'pt' ? 'por+spa+eng' : 'spa+eng');
+    try {
+      for (const [k, i] of sinTexto.entries()) {
+        onProg?.(t('OCR página {0} de {1}…', k + 1, sinTexto.length));
+        const pg = await pdf.getPage(i + 1), v1 = pg.getViewport({scale: 1});
+        const vp = pg.getViewport({scale: Math.min(3, 2200 / v1.width)});
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({canvasContext: cv.getContext('2d'), viewport: vp}).promise;
+        pags[i] = (await w.recognize(cv)).data.text.trim();
+        cv.width = cv.height = 0;
+      }
+    } finally { await w.terminate(); }
+    ocr = true;
+  }
   const txt = unirLineas(pags.join('\n\n'));
-  if (txt.replace(/\s/g, '').length < pdf.numPages * 40) throw new Error(t('PDF sin capa de texto (escaneado): pásalo antes por un OCR'));
-  return txt;
+  if (txt.replace(/\s/g, '').length < pdf.numPages * 40) throw new Error(t('El OCR no ha podido leer este PDF: prueba con un escaneo más nítido'));
+  return {texto: txt, aviso: ocr ? 'Texto leído con OCR de un PDF escaneado: repásalo y corrige los errores antes de analizar.' : ''};
 }
 /* une los renglones partidos del PDF y deshace los guiones de fin de línea */
 function unirLineas(tx) {
@@ -2806,10 +2829,10 @@ async function leerDOC(file) {
   return cand;
 }
 const leerRTF = s => s.replace(/\\'([0-9a-f]{2})/gi, (m, hx) => String.fromCharCode(parseInt(hx, 16))).replace(/\\par[d]?\b/g, '\n').replace(/\{\\\*[^{}]*\}/g, '').replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').replace(/\n{3,}/g, '\n\n').trim();
-async function extraerTexto(f) {
+async function extraerTexto(f, onProg) {
   if (f.size > MAX_MB * 1024 * 1024) throw new Error(t('demasiado grande (máx. {0} MB)', MAX_MB));
   const ext = (f.name.split('.').pop() || '').toLowerCase();
-  if (ext === 'pdf') return {texto: await leerPDF(f)};
+  if (ext === 'pdf') return await leerPDF(f, onProg);
   if (ext === 'docx') return {texto: await leerDOCX(f)};
   if (ext === 'doc') return {texto: await leerDOC(f), aviso: 'Texto extraído de un .doc antiguo: la conversión es aproximada, repásala antes de analizar.'};
   if (ext === 'rtf') return {texto: leerRTF(await f.text()), aviso: 'Texto extraído de un RTF: la conversión es aproximada, repásala antes de analizar.'};
@@ -2837,7 +2860,7 @@ async function ingestar(files) {
     const f = lista[i], est = $(`ing${i}`);
     est.textContent = t('leyendo…'); est.className = 'ing-s';
     try {
-      const {texto, aviso} = await extraerTexto(f);
+      const {texto, aviso} = await extraerTexto(f, m => { est.textContent = m; });
       if (!texto || !texto.trim()) throw new Error(t('el fichero no contiene texto'));
       S.convocatorias.push({id: uid(), anio: etiquetaDe(f.name), texto, fuente: f.name, aviso: aviso || ''});
       S.esEjemplo = false; S.res = null;
